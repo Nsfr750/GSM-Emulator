@@ -1,0 +1,4 @@
+# GSM Smart Card Emulator - Python Dependencies
+# © Copyright 2024-2026 Nsfr750 - All rights reserved.
+
+pyserial>=3.5

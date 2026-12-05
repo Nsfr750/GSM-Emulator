@@ -1,0 +1,49 @@
+# GSM / LTE Smart Card Emulator
+# © Copyright 2024-2026 Nsfr750 - All rights reserved.
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gsm-lte-emulator"
+version = "1.0.0"
+description = "Software emulation of GSM SIM and LTE/UMTS USIM smart cards for inverse-reader adapters"
+readme = "README.md"
+license = { text = "GPL-3.0-only" }
+authors = [
+    { name = "Nsfr750", email = "nsfr750@yandex.com" },
+]
+requires-python = ">=3.7"
+dependencies = [
+    "pyserial>=3.5",
+    "pycryptodome>=3.15.0",
+]
+keywords = ["gsm", "lte", "usim", "sim", "smartcard", "milenage", "comp128", "apdu"]
+
+[project.urls]
+Homepage = "https://github.com/Nsfr750"
+Website = "https://www.tuxxle.org"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4",
+    "black>=23.0",
+    "mypy>=1.5",
+]
+
+[tool.setuptools]
+packages = ["common", "gsm", "lte"]
+package-dir = { "" = "python" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.black]
+line-length = 100
+target-version = ["py37"]
+
+[tool.mypy]
+python_version = "3.7"
+warn_unused_ignores = true
+ignore_missing_imports = true

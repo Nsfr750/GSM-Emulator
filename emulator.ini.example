@@ -1,0 +1,25 @@
+; Example configuration for the GSM / LTE Smart Card Emulator
+; Usage: python main.py --config emulator.ini
+;
+; © Copyright 2024-2026 Nsfr750 - All rights reserved.
+
+[emulator]
+; gsm or lte
+type = lte
+; run without serial hardware
+test = true
+
+[credentials]
+imsi = 310260123456789
+
+; --- GSM only ---
+; ki = 00112233445566778899AABBCCDDEEFF
+
+; --- LTE only ---
+k = 465B5CE8B199B49FAA5F0A2EE238A6BC
+op = CDC202D5123E20F62B6D676AC72CB318
+iccid = 8912345678901234567
+
+[serial]
+port = COM1
+baudrate = 9600
