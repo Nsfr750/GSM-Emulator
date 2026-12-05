@@ -323,6 +323,9 @@ class EmulatorGUI(QMainWindow):
         """Terminate the running emulator subprocess."""
         if self._proc and self._proc.state() != QProcess.NotRunning:
             self._proc.terminate()
+            if not self._proc.waitForFinished(3000):
+                self._proc.kill()
+                self._proc.waitForFinished(1000)
 
     def _on_stdout(self) -> None:
         """Append subprocess output to the log pane."""

@@ -3,6 +3,7 @@
 import socket
 import struct
 import threading
+import time
 
 from common.vpcd_server import (
     DEFAULT_VPCD_PORT,
@@ -172,6 +173,22 @@ class TestVpcdProtocol:
                 assert resp[-2:] == b"\x90\x00"
                 # Response: DB len RES len CK len IK len
                 assert resp[0] == 0xDB
+        finally:
+            server.stop()
+
+    def test_connection_survives_idle(self):
+        """Idle connections must not be dropped (regression: socket.timeout
+        is an OSError subclass and must not be mistaken for EOF)."""
+        card = LTEEmulator(IMSI, K, OP)
+        holder: dict = {}
+        server = _serve(holder, card)
+        try:
+            with self._client(holder["port"]) as sock:
+                _send_frame(sock, bytes([VPCD_CTRL_GET_ATR]))
+                assert _recv_frame(sock) == card.ATR
+                time.sleep(2.0)  # longer than the 1 s poll timeout
+                _send_frame(sock, bytes([VPCD_CTRL_GET_ATR]))
+                assert _recv_frame(sock) == card.ATR
         finally:
             server.stop()
 

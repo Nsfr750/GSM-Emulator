@@ -64,11 +64,17 @@ class ViccCard(Protocol):
 
 
 def _recv_exact(conn: socket.socket, size: int) -> Optional[bytes]:
-    """Read exactly `size` bytes; return None on EOF/error."""
+    """Read exactly `size` bytes; return None on EOF/error.
+
+    ``socket.timeout`` (an OSError subclass) is re-raised so the caller
+    can distinguish an idle connection from a closed one.
+    """
     data = bytearray()
     while len(data) < size:
         try:
             chunk = conn.recv(size - len(data))
+        except socket.timeout:
+            raise
         except OSError:
             return None
         if not chunk:
