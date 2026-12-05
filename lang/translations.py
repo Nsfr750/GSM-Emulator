@@ -39,6 +39,8 @@ TRANSLATIONS = {
         "no_ports": "(no ports found)",
         # Options / actions
         "test_mode": "Test mode (no serial hardware)",
+        "vpcd_mode": "PC/SC bridge (vpcd, no serial hardware)",
+        "vpcd_port": "TCP port:",
         "start": "Start",
         "stop": "Stop",
         "clear_log": "Clear log",
@@ -120,6 +122,8 @@ TRANSLATIONS = {
         "no_ports": "(nessuna porta trovata)",
         # Options / actions
         "test_mode": "Modalità test (senza hardware seriale)",
+        "vpcd_mode": "Bridge PC/SC (vpcd, senza hardware seriale)",
+        "vpcd_port": "Porta TCP:",
         "start": "Avvia",
         "stop": "Ferma",
         "clear_log": "Pulisci log",

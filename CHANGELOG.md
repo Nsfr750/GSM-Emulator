@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   MILENAGE vectors, USIM file system, APDU, serial handler)
 - Project documentation under `docs/`
 - `pyproject.toml` packaging, `requirements-dev.txt`, GitHub Actions CI
+- PC/SC bridge mode (`python/common/vpcd_server.py`) — the emulated
+  card is served over TCP with the vsmartcard vpcd protocol so PC/SC
+  applications see a real reader (BixVReader / pcsc-lite vpcd);
+  `--vpcd`, `--vpcd-port`, `--vpcd-connect` CLI options, `[vpcd]` INI
+  section, and a GUI toggle
 - PySide6 GUI (`gui.py`) — emulator type/credential/serial selection,
   test mode, subprocess output pane, INI config save/load, EN/IT
   translations (`lang/`), `menu.py`, `about.py`, `help.py`, `sponsor.py`

@@ -116,6 +116,9 @@ class LTEEmulator:
     SW_MORE_DATA = 0x6310
     SW_WARNING = 0x6200
 
+    # Answer To Reset reported in PC/SC bridge mode (USIM, T=0)
+    ATR = bytes.fromhex("3B9F96801FC78031E073FE211B66D00101074B0F01")
+
     def __init__(
         self,
         imsi: str,
@@ -152,6 +155,7 @@ class LTEEmulator:
         self._baudrate = baudrate
 
         # Initialize USIM file system
+        self._iccid = iccid
         self._fs = USIMFileSystem(imsi, iccid)
 
         # State
@@ -227,6 +231,39 @@ class LTEEmulator:
                     self._serial_handler.write(sw & 0xFF)
 
                     apdu_buffer.clear()
+
+    # ------------------------------------------------------- vpcd bridge
+    def get_atr(self) -> bytes:
+        """Return the Answer To Reset (used by the PC/SC bridge)."""
+        return self.ATR
+
+    def handle_apdu(self, apdu: bytes) -> bytes:
+        """Process a complete C-APDU and return the full R-APDU."""
+        result = self._process_apdu(apdu)
+        if result is None:
+            return self.SW_WRONG_LENGTH.to_bytes(2, "big")
+        response, sw = result
+        return (response or b"") + sw.to_bytes(2, "big")
+
+    def power_on(self) -> None:
+        """Virtual card powered on (PC/SC bridge)."""
+        self.reset()
+
+    def power_off(self) -> None:
+        """Virtual card powered off (PC/SC bridge)."""
+
+    def reset(self) -> None:
+        """Reset card state (PC/SC bridge)."""
+        self._fs = USIMFileSystem(self.imsi, self._iccid)
+        self._pin_verified = True
+        self._pin2_verified = False
+        self._adm_verified = False
+        self._sequence_number = 0
+        self._last_rand = None
+        self._last_sqn = None
+        self._last_amf = None
+        self._logical_channels = [True]
+        self._current_channel = 0
 
     def _process_apdu(self, apdu: bytes) -> Optional[Tuple[Optional[bytes], int]]:
         """Process USIM APDU command."""
@@ -638,6 +675,23 @@ Examples:
     parser.add_argument(
         "--test", "-t", action="store_true", help="Run in test mode (no serial port required)"
     )
+    parser.add_argument(
+        "--vpcd",
+        action="store_true",
+        help="PC/SC bridge mode: serve the emulated card over TCP "
+        "(vpcd protocol, no serial hardware needed)",
+    )
+    parser.add_argument(
+        "--vpcd-port",
+        type=int,
+        default=35963,
+        help="TCP port for vpcd bridge (default: 35963)",
+    )
+    parser.add_argument(
+        "--vpcd-connect",
+        metavar="HOST:PORT",
+        help="Connect to a listening vpcd driver instead of listening " "(Windows BixVReader mode)",
+    )
 
     args = parser.parse_args()
 
@@ -717,6 +771,19 @@ Examples:
         sys.exit(0)
 
     signal.signal(signal.SIGINT, signal_handler)
+
+    # PC/SC bridge mode (vpcd protocol over TCP, no serial hardware)
+    if args.vpcd:
+        from common.vpcd_server import run_vpcd
+
+        connect_to = None
+        if args.vpcd_connect:
+            host, _, port_str = args.vpcd_connect.partition(":")
+            connect_to = (host, int(port_str) if port_str else 35963)
+        print(f"IMSI: {imsi}")
+        print(f"K:    {bytes_to_hex(k)}")
+        print(f"OPc:  {bytes_to_hex(opc)}")
+        sys.exit(0 if run_vpcd(emulator, args.vpcd_port, connect_to) else 1)
 
     # Start emulator
     if not emulator.start():

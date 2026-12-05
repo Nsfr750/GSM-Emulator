@@ -50,7 +50,9 @@ Project roadmap and known issues. Items are grouped by priority.
   (EN/IT), `menu.py`, `about.py`, `help.py`, `sponsor.py`
 - [x] Logging system (`logger.py`) + `view_log.py` utility
 - [x] Configuration file support (`emulator.ini`, INI format)
-- [ ] Virtual smart card / PC/SC bridge mode (no serial hardware needed)
+- [x] Virtual smart card / PC/SC bridge mode (`python/common/vpcd_server.py`,
+  vsmartcard vpcd/vicc TCP protocol — `--vpcd`, `--vpcd-port`,
+  `--vpcd-connect`; works with BixVReader / pcsc-lite vpcd)
 
 ### GSM (`python/gsm`)
 

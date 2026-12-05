@@ -29,7 +29,8 @@ GSM Emulator/
 ├── python/
 │   ├── common/                 # Shared modules
 │   │   ├── __init__.py
-│   │   └── serial_handler.py   # Serial port / inverse reader communication
+│   │   ├── serial_handler.py   # Serial port / inverse reader communication
+│   │   └── vpcd_server.py      # PC/SC bridge (vpcd/vicc TCP protocol)
 │   │
 │   ├── gsm/                    # GSM SIM emulator (2G, COMP128)
 │   │   ├── __init__.py
@@ -67,8 +68,9 @@ GSM Emulator/
 ## Module responsibilities
 
 | Module | Responsibility |
-|--------|----------------|
+| --- | --- |
 | `python/common/serial_handler.py` | pyserial wrapper, reader/writer threads, `InverseReader` power/reset sequencing |
+| `python/common/vpcd_server.py` | vpcd (virtual PC/SC) TCP framing, control messages, APDU relay |
 | `python/gsm/comp128.py` | COMP128v1 (leaked Racal spec), COMP128v2/v3 (Osmocom tables) |
 | `python/gsm/gsm_emulator.py` | GSM APDU dispatch, minimal SIM file set, `GSMEmulator` |
 | `python/lte/milenage.py` | MILENAGE f1-f5/f1*/f5*, `generate_opc` |

@@ -23,3 +23,12 @@ iccid = 8912345678901234567
 [serial]
 port = COM1
 baudrate = 9600
+
+; PC/SC bridge mode (vpcd protocol, no serial hardware needed)
+; enabled = true makes the emulator serve the card over TCP for a
+; virtual PC/SC reader driver (BixVReader / pcsc-lite vpcd).
+[vpcd]
+enabled = false
+port = 35963
+; connect = 127.0.0.1:35963   ; connect to a listening vpcd instead
+

@@ -128,6 +128,16 @@ class EmulatorGUI(QMainWindow):
         self.test_check = QCheckBox()
         self.test_check.setChecked(True)
         serial_grid.addWidget(self.test_check, 1, 0, 1, 6)
+
+        self.vpcd_check = QCheckBox()
+        self.vpcd_check.toggled.connect(self._on_vpcd_change)
+        serial_grid.addWidget(self.vpcd_check, 2, 0, 1, 3)
+        self.vpcd_port_label = QLabel()
+        self.vpcd_port_edit = QLineEdit("35963")
+        self.vpcd_port_edit.setMaximumWidth(80)
+        serial_grid.addWidget(self.vpcd_port_label, 2, 3)
+        serial_grid.addWidget(self.vpcd_port_edit, 2, 4)
+        self._on_vpcd_change(False)
         root.addWidget(self.serial_box)
 
         # Output
@@ -180,6 +190,8 @@ class EmulatorGUI(QMainWindow):
         self.refresh_btn.setText(t("refresh"))
         self.baud_label.setText(t("baudrate"))
         self.test_check.setText(t("test_mode"))
+        self.vpcd_check.setText(t("vpcd_mode"))
+        self.vpcd_port_label.setText(t("vpcd_port"))
         self.out_box.setTitle(t("output"))
         self.start_btn.setText(t("start"))
         self.stop_btn.setText(t("stop"))
@@ -210,6 +222,14 @@ class EmulatorGUI(QMainWindow):
             label = QLabel(self.lang.t(key))
             self._cred_labels.append((label, key))
             self.cred_form.addRow(label, edit)
+
+    def _on_vpcd_change(self, checked: bool) -> None:
+        """Enable/disable widgets when PC/SC bridge mode is toggled."""
+        for w in (self.port_combo, self.refresh_btn, self.baud_combo):
+            w.setEnabled(not checked)
+        self.vpcd_port_label.setEnabled(checked)
+        self.vpcd_port_edit.setEnabled(checked)
+        self.test_check.setEnabled(not checked)
 
     def _refresh_ports(self) -> None:
         """Re-enumerate serial ports into the combobox."""
@@ -263,7 +283,9 @@ class EmulatorGUI(QMainWindow):
             "--baudrate",
             self.baud_combo.currentText(),
         ]
-        if self.test_check.isChecked():
+        if self.vpcd_check.isChecked():
+            args += ["--vpcd", "--vpcd-port", self.vpcd_port_edit.text()]
+        elif self.test_check.isChecked():
             args.append("--test")
         return args
 
@@ -348,6 +370,11 @@ class EmulatorGUI(QMainWindow):
             "port": self.port_combo.currentText(),
             "baudrate": self.baud_combo.currentText(),
         }
+        if self.vpcd_check.isChecked():
+            cfg["vpcd"] = {
+                "enabled": "true",
+                "port": self.vpcd_port_edit.text(),
+            }
         return cfg
 
     def save_config(self) -> None:
@@ -395,6 +422,9 @@ class EmulatorGUI(QMainWindow):
             self.baud_combo.setCurrentText(
                 cfg["serial"].get("baudrate", self.baud_combo.currentText())
             )
+        if cfg.has_section("vpcd"):
+            self.vpcd_check.setChecked(cfg.getboolean("vpcd", "enabled", fallback=False))
+            self.vpcd_port_edit.setText(cfg["vpcd"].get("port", self.vpcd_port_edit.text()))
         self._on_type_change()
         self.statusBar().showMessage(self.lang.t("config_loaded", path=path))
 

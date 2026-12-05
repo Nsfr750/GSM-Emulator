@@ -31,6 +31,8 @@ implementations are verified against published conformance test vectors
 - ISO 7816-4 APDU command processing (SELECT, READ/UPDATE BINARY, VERIFY,
   INTERNAL AUTHENTICATE, GET RESPONSE)
 - GSM SIM file system (MF, DF_GSM, DF_TELECOM, EF_IMSI, EF_Kc, ...)
+- PC/SC bridge mode (`--vpcd`) — expose the emulated card to PC/SC
+  applications over TCP, no serial hardware needed
 
 ### LTE/UMTS USIM (`python/lte`)
 
@@ -118,6 +120,24 @@ python lte_emulator.py <IMSI> <K> <OP> [options]
 # Example (test mode, no hardware)
 python lte_emulator.py 310260123456789 465B5CE8B199B49FAA5F0A2EE238A6BC CDC202D5123E20F62B6D676AC72CB318 --test
 ```
+
+### PC/SC bridge mode (no serial hardware)
+
+Both emulators can serve the virtual card over TCP using the
+[vsmartcard](https://frankmorgner.github.io/vsmartcard/) `vpcd` protocol,
+so PC/SC applications see a real reader:
+
+```bash
+# Listen for the vpcd driver (Linux/macOS, default port 35963)
+python main.py lte <IMSI> <K> <OP> --vpcd
+
+# Connect to a listening driver (Windows BixVReader)
+python main.py gsm <IMSI> <Ki> --vpcd --vpcd-connect 127.0.0.1:35963
+```
+
+Install the virtual reader driver (BixVReader on Windows, `vpcd` for
+pcsc-lite on Linux) pointed at the bridge port; then any PC/SC tool
+(pyscard, GlobalPlatformPro, ...) sees the emulated SIM/USIM.
 
 See the component READMEs for full argument lists and examples:
 
