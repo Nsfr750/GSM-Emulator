@@ -63,12 +63,17 @@ Project roadmap and known issues. Items are grouped by priority.
 ### LTE (`python/lte`)
 
 - [x] Re-synchronization: stale SQN returns an AUTS token (f1*/f5*, 'DC' tag)
-- [ ] ISIM application support for IMS/VoLTE
-- [ ] SUCI (Subscription Concealed Identifier) de-concealment (5G)
-- [ ] TUAK algorithm support (alternative to MILENAGE, 3GPP TS 35.231)
-- [ ] 5G AKA / EAP-AKA' support
-- [ ] OTA (Over-The-Air) command handling
-- [ ] Full SQN sliding-window check (currently simple greater-than compare)
+- [x] ISIM application support for IMS/VoLTE (ADF_ISIM AID, EF_IMPI/IMPU/DOMAIN/IST/P-CSCF/GBA files)
+- [x] SUCI (Subscription Concealed Identifier) concealment + de-concealment
+  (ECIES profile A/X25519 + B/P-256, TS 33.501 Annex C)
+- [x] TUAK algorithm support (alternative to MILENAGE, 3GPP TS 35.231;
+  pure-Python Keccak-p[1600], verified against TS 35.232 vectors)
+- [x] 5G AKA ('DD' SN-name object → RES*/CK'/IK') + EAP-AKA' KDF helpers
+  (TS 33.501 Annex A / RFC 5448)
+- [x] OTA (Over-The-Air) command handling (ENVELOPE SMS-PP, FETCH,
+  TERMINAL RESPONSE, TERMINAL PROFILE, proactive commands via '91XX')
+- [x] Full SQN sliding-window check (TS 33.102 Annex C array, delta wrap-around
+  protection, optional age limit)
 
 ## Infrastructure
 

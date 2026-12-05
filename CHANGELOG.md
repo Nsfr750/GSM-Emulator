@@ -29,6 +29,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   translations (`lang/`), `menu.py`, `about.py`, `help.py`, `sponsor.py`
 - Root `README.md`, `TODO.md`, `CHANGELOG.md`, `LICENSE` (GPLv3),
   `version.py`
+- TUAK authentication algorithm (`python/lte/tuak.py`) with a pure-Python
+  Keccak-p[1600] permutation (`python/common/keccakp1600.py`), verified
+  against the TS 35.232 test vectors
+- Full SQN sliding-window check (`python/lte/sqn_window.py`) per
+  TS 33.102 Annex C.2 — 32-entry SEQ array, delta wrap-around
+  protection, optional age limit; replaces the simple greater-than
+  compare and feeds the real SQN_MS into AUTS tokens
+- ISIM application support (3GPP TS 31.103) — ADF_ISIM selectable by
+  AID `A0000000871004`, with EF_IMPI, EF_IMPU, EF_DOMAIN, EF_IST,
+  EF_P-CSCF, EF_GBAP, EF_GBANL, EF_NAFKCA, EF_PSISMSC and EF_UICCIARI;
+  IMPI/IMPU are derived automatically from the IMSI
+- SUCI concealment + de-concealment (`python/lte/suci.py`) — ECIES
+  profile A (X25519) and profile B (secp256r1) per TS 33.501 Annex C
+- 5G-AKA support (`python/lte/fiveg_aka.py`) — a 'DD' Serving Network
+  name object in AUTHENTICATE returns RES*/CK'/IK'; KDF chain for
+  K_AUSF/K_SEAF/K_AMF plus EAP-AKA' helpers (RFC 5448)
+- OTA/CAT command handling — ENVELOPE (SMS-PP download), FETCH,
+  TERMINAL RESPONSE, TERMINAL PROFILE and GET CHALLENGE; proactive
+  commands are queued and signalled with '91XX'
 
 ### Fixed
 

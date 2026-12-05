@@ -38,10 +38,21 @@ implementations are verified against published conformance test vectors
 
 - MILENAGE AKA: f1, f1*, f2, f3, f4, f5, f5* (3GPP TS 35.206) —
   verified against TS 35.208 conformance vectors
-- Real mutual authentication: the concealed SQN is recovered from AUTN
-  and MAC-A is verified before responding
+- TUAK AKA (3GPP TS 35.231) — alternative to MILENAGE, with a
+  pure-Python Keccak-p[1600] permutation, verified against TS 35.232
+- 5G-AKA (TS 33.501) — 'DD' serving-network-name object returns
+  RES*/CK'/IK'; EAP-AKA' KDF helpers (RFC 5448)
+- SUCI concealment + de-concealment — ECIES profile A (X25519) and
+  profile B (secp256r1) per TS 33.501 Annex C
+- ISIM application (3GPP TS 31.103) — selectable by AID, with IMPI/IMPU
+  automatically derived from the IMSI
+- Real mutual authentication: the concealed SQN is recovered from AUTN,
+  MAC-A is verified, and freshness is checked with the full
+  TS 33.102 Annex C sliding window (AUTS resync on stale SQN)
 - Full USIM file system (3GPP TS 31.102) with EPS location info and NAS
   security context
+- OTA/CAT handling: ENVELOPE (SMS-PP), FETCH, TERMINAL RESPONSE,
+  TERMINAL PROFILE, proactive commands
 - PIN management, MANAGE CHANNEL, STATUS, FCI responses
 
 ### Tooling
@@ -50,13 +61,14 @@ implementations are verified against published conformance test vectors
 - `main.py` — unified CLI entry point (`gsm`/`lte` subcommands, INI config)
 - `logger.py` — logging to console + rotating file (`logs/gsm_emulator.log`)
 - `view_log.py` — log viewer (`-n` lines, `-f` follow)
-- `tests/` — pytest suite (100 tests, no hardware required)
+- `tests/` — pytest suite (155 tests, no hardware required)
 
 ## Requirements
 
 - Python 3.7+
 - `pyserial >= 3.5`
 - `pycryptodome >= 3.15.0` (LTE emulator only)
+- `cryptography >= 42.0.0` (LTE emulator only — SUCI ECIES profiles)
 - `PySide6 >= 6.5` (GUI only — `pip install -r requirements-gui.txt`)
 
 For development: `pip install -r requirements-dev.txt`

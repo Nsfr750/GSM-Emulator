@@ -102,6 +102,7 @@ def run_lte(
     vpcd: bool = False,
     vpcd_port: int = 35963,
     vpcd_connect: str = "",
+    top: bytes = None,
 ) -> int:
     """Run the LTE/UMTS USIM emulator."""
     sys.argv = (
@@ -119,6 +120,7 @@ def run_lte(
         ]
         + (["--test"] if test else [])
         + _vpcd_args(vpcd, vpcd_port, vpcd_connect)
+        + (["--top", top.hex().upper()] if top else [])
     )
 
     import lte_emulator
@@ -155,7 +157,9 @@ def run_from_config(path: str) -> int:
         k = _hex_to_bytes(cfg.get("credentials", "k"))
         op = _hex_to_bytes(cfg.get("credentials", "op"))
         iccid = cfg.get("credentials", "iccid", fallback="8912345678901234567")
-        return run_lte(imsi, k, op, iccid, port, baudrate, test, vpcd, vpcd_port, vpcd_connect)
+        top_hex = cfg.get("credentials", "top", fallback="")
+        top = _hex_to_bytes(top_hex) if top_hex else None
+        return run_lte(imsi, k, op, iccid, port, baudrate, test, vpcd, vpcd_port, vpcd_connect, top)
 
     log.error("Unknown emulator type '%s' (expected 'gsm' or 'lte')", emu_type)
     return 1
@@ -192,6 +196,7 @@ def main() -> None:
     l.add_argument("--vpcd", action="store_true", help="PC/SC bridge mode (no serial hardware)")
     l.add_argument("--vpcd-port", type=int, default=35963)
     l.add_argument("--vpcd-connect", metavar="HOST:PORT", default="")
+    l.add_argument("--top", help="32-byte TUAK TOP in hex (enables TUAK instead of MILENAGE)")
 
     args = parser.parse_args()
 
@@ -231,6 +236,7 @@ def main() -> None:
                 args.vpcd,
                 args.vpcd_port,
                 args.vpcd_connect,
+                _hex_to_bytes(args.top) if args.top else None,
             )
         )
 

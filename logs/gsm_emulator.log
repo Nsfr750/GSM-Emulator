@@ -9,3 +9,5 @@
 2026-12-05 13:20:28 [INFO    ] main: Starting LTE emulator (IMSI=310260123456789, port=COM3 @ 9600)
 2026-12-05 13:21:05 [INFO    ] main: Starting LTE emulator (IMSI=310260123456789, port=COM3 @ 9600)
 2026-12-05 13:24:55 [INFO    ] main: Starting LTE emulator (IMSI=310260123456789, port=COM3 @ 9600)
+2026-12-05 13:44:57 [INFO    ] main: Starting LTE emulator (IMSI=310260123456789, port=COM1 @ 9600)
+2026-12-05 13:45:02 [INFO    ] main: Starting LTE emulator (IMSI=310260123456789, port=COM1 @ 9600)

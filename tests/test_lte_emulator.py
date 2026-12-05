@@ -90,9 +90,9 @@ class TestAuthenticate:
         assert exp_res in resp
         assert exp_ck in resp
         assert exp_ik in resp
-        # SQN was recovered from the AUTN
+        # SQN was recovered from the AUTN and accepted by the window
         assert emu._last_sqn == SQN
-        assert emu._sequence_number == int.from_bytes(SQN, "big")
+        assert emu._sqn_window.seq_ms[SQN[5] & 0x1F] == int.from_bytes(SQN, "big") >> 5
 
     def test_auth_wrong_mac_rejected(self, emu):
         """A forged MAC-A must fail authentication (mutual auth)."""
@@ -125,12 +125,32 @@ class TestAuthenticate:
         assert resp is not None and resp[0] == 0xDC and resp[1] == 14
 
     def test_fresh_sqn_accepted_after_higher(self, emu):
-        autn5, _, _, _ = build_autn(sqn=bytes.fromhex("000000000005"))
+        # SEQ is the upper 43 bits of SQN: 0xA0 = SEQ 5 | IND 0,
+        # 0xE0 = SEQ 7 | IND 0 — SEQ strictly increases -> fresh
+        autn5, _, _, _ = build_autn(sqn=bytes.fromhex("0000000000A0"))
         _, sw = emu._process_apdu(auth_apdu(autn5))
         assert sw == 0x9000
-        autn7, _, _, _ = build_autn(sqn=bytes.fromhex("000000000007"))
+        autn7, _, _, _ = build_autn(sqn=bytes.fromhex("0000000000E0"))
         _, sw = emu._process_apdu(auth_apdu(autn7))
         assert sw == 0x9000
+
+    def test_same_seq_higher_ind_accepted(self, emu):
+        # Same SEQ in a different IND slot: SEQ > SEQ_MS(i)=0 fails per spec;
+        # but a genuinely higher SEQ in a different slot is fresh
+        autn_a, _, _, _ = build_autn(sqn=bytes.fromhex("0000000000A3"))  # SEQ 5, IND 3
+        _, sw = emu._process_apdu(auth_apdu(autn_a))
+        assert sw == 0x9000
+        autn_b, _, _, _ = build_autn(sqn=bytes.fromhex("0000000000E1"))  # SEQ 7, IND 1
+        _, sw = emu._process_apdu(auth_apdu(autn_b))
+        assert sw == 0x9000
+
+    def test_replay_same_sqn_rejected(self, emu):
+        # Replaying the identical SQN must trigger resynchronization
+        autn, _, _, _ = build_autn(sqn=bytes.fromhex("0000000000A0"))
+        _, sw = emu._process_apdu(auth_apdu(autn))
+        assert sw == 0x9000
+        _, sw = emu._process_apdu(auth_apdu(autn))
+        assert sw == 0x9864
 
 
 class TestOtherCommands:

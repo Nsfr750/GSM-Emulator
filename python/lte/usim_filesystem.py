@@ -134,6 +134,36 @@ class USIMFileID(IntEnum):
     EF_ELP = 0x2F05
 
 
+class ISIMFileID(IntEnum):
+    """ISIM file identifiers (3GPP TS 31.103)."""
+
+    ADF_ISIM = 0x7FFF
+
+    # EF under ADF_ISIM
+    EF_IMPI = 0x6F02  # IMS private user identity
+    EF_DOMAIN = 0x6F03  # Home network domain name
+    EF_IMPU = 0x6F04  # IMS public user identities
+    EF_AD = 0x6FAD  # Administrative data
+    EF_ARR = 0x6F06  # Access rule reference
+    EF_IST = 0x6F07  # ISIM service table
+    EF_PCSCF = 0x6F09  # P-CSCF address
+    EF_GBAP = 0x6FD5  # GBA parameters
+    EF_GBANL = 0x6FD7  # GBA NAF list
+    EF_NAFKCA = 0x6FDD  # NAF key centre address
+    EF_SMS = 0x6F3C  # Short messages
+    EF_SMSP = 0x6F42  # SMS parameters
+    EF_SMSS = 0x6F43  # SMS status
+    EF_SMSR = 0x6F47  # SMS status reports
+    EF_UICCIARI = 0x6FE7  # UICC IARI
+    EF_PSISMSC = 0x6FE5  # Public service identity of the SM-SC
+    EF_ISIM_OMA = 0x6FF0  # OMA provisioning
+
+
+# Well-known application identifiers (3GPP TS 31.101 / TS 31.103)
+AID_USIM_PREFIX = bytes([0xA0, 0x00, 0x00, 0x00, 0x87, 0x10, 0x02])
+AID_ISIM_PREFIX = bytes([0xA0, 0x00, 0x00, 0x00, 0x87, 0x10, 0x04])
+
+
 class FileType(IntEnum):
     """File types in USIM."""
 
@@ -266,12 +296,15 @@ class USIMFileSystem:
             iccid: Integrated Circuit Card Identifier
         """
         self.files: Dict[int, USIMFile] = {}
+        self.isim_files: Dict[int, USIMFile] = {}
         self.current_df = USIMFileID.MF
         self.current_ef: Optional[int] = None
         self.selected_aid: Optional[bytes] = None
+        self.in_isim = False
 
         # Initialize standard files
         self._init_files(imsi, iccid)
+        self._init_isim_files(imsi)
 
     def _init_files(self, imsi: str, iccid: str) -> None:
         """Initialize standard USIM files."""
@@ -422,6 +455,146 @@ class USIMFileSystem:
         nasconfig_file.data = bytes([0x00] * 16)
         self.files[USIMFileID.EF_NASCONFIG] = nasconfig_file
 
+    def _init_isim_files(self, imsi: str) -> None:
+        """Initialize ISIM application files (3GPP TS 31.103)."""
+        # Derive IMS identities from the IMSI:
+        # IMPI = imsi@ims.mnc<MNC>.mcc<MCC>.3gppnetwork.org
+        mcc, mnc = imsi[:3], imsi[3:6].lstrip("0")
+        domain = f"ims.mnc{mnc}.mcc{mcc}.3gppnetwork.org".encode()
+        impi = f"{imsi}@".encode() + domain
+        impu = b"sip:" + impi
+
+        impi_f = USIMFile(
+            ISIMFileID.EF_IMPI,
+            FileType.TRANSPARENT,
+            max(64, len(impi)),
+            read_access=AccessCondition.PIN,
+            write_access=AccessCondition.ADM,
+        )
+        impi_f.data = impi + bytes(impi_f.size - len(impi))
+        self.isim_files[ISIMFileID.EF_IMPI] = impi_f
+
+        domain_f = USIMFile(
+            ISIMFileID.EF_DOMAIN,
+            FileType.TRANSPARENT,
+            max(48, len(domain)),
+            read_access=AccessCondition.PIN,
+            write_access=AccessCondition.ADM,
+        )
+        domain_f.data = domain + bytes(domain_f.size - len(domain))
+        self.isim_files[ISIMFileID.EF_DOMAIN] = domain_f
+
+        impu_f = USIMFile(
+            ISIMFileID.EF_IMPU,
+            FileType.LINEAR_FIXED,
+            size=max(80, len(impu)) * 2,
+            record_size=max(80, len(impu)),
+            num_records=2,
+            read_access=AccessCondition.PIN,
+            write_access=AccessCondition.ADM,
+        )
+        impu_f.records[0] = impu.ljust(impu_f.record_size, b"\x00")
+        self.isim_files[ISIMFileID.EF_IMPU] = impu_f
+
+        ist_f = USIMFile(
+            ISIMFileID.EF_IST,
+            FileType.TRANSPARENT,
+            4,
+            read_access=AccessCondition.PIN,
+            write_access=AccessCondition.ADM,
+        )
+        ist_f.data = bytes([0xFF, 0xFF, 0xFF, 0xFF])  # all ISIM services available
+        self.isim_files[ISIMFileID.EF_IST] = ist_f
+
+        pcscf_f = USIMFile(
+            ISIMFileID.EF_PCSCF,
+            FileType.TRANSPARENT,
+            48,
+            read_access=AccessCondition.PIN,
+            write_access=AccessCondition.ADM,
+        )
+        self.isim_files[ISIMFileID.EF_PCSCF] = pcscf_f
+
+        ad_f = USIMFile(
+            ISIMFileID.EF_AD,
+            FileType.TRANSPARENT,
+            4,
+            read_access=AccessCondition.ADM,
+            write_access=AccessCondition.ADM,
+        )
+        self.isim_files[ISIMFileID.EF_AD] = ad_f
+
+        gbap_f = USIMFile(
+            ISIMFileID.EF_GBAP,
+            FileType.TRANSPARENT,
+            8,
+            read_access=AccessCondition.PIN,
+            write_access=AccessCondition.PIN,
+        )
+        gbap_f.data = bytes.fromhex("036FB031") + bytes(4)  # tag 03 (u-TM), 1 B-TID slot
+        self.isim_files[ISIMFileID.EF_GBAP] = gbap_f
+
+        gbanl_f = USIMFile(
+            ISIMFileID.EF_GBANL,
+            FileType.LINEAR_FIXED,
+            size=64 * 4,
+            record_size=64,
+            num_records=4,
+            read_access=AccessCondition.PIN,
+            write_access=AccessCondition.ADM,
+        )
+        self.isim_files[ISIMFileID.EF_GBANL] = gbanl_f
+
+        nafkca_f = USIMFile(
+            ISIMFileID.EF_NAFKCA,
+            FileType.TRANSPARENT,
+            64,
+            read_access=AccessCondition.PIN,
+            write_access=AccessCondition.ADM,
+        )
+        self.isim_files[ISIMFileID.EF_NAFKCA] = nafkca_f
+
+        smsc_f = USIMFile(
+            ISIMFileID.EF_PSISMSC,
+            FileType.TRANSPARENT,
+            48,
+            read_access=AccessCondition.PIN,
+            write_access=AccessCondition.PIN2,
+        )
+        self.isim_files[ISIMFileID.EF_PSISMSC] = smsc_f
+
+        iari_f = USIMFile(
+            ISIMFileID.EF_UICCIARI,
+            FileType.LINEAR_FIXED,
+            size=64 * 2,
+            record_size=64,
+            num_records=2,
+            read_access=AccessCondition.PIN,
+            write_access=AccessCondition.ADM,
+        )
+        self.isim_files[ISIMFileID.EF_UICCIARI] = iari_f
+
+    def select_aid(self, aid: bytes) -> bool:
+        """
+        Select an application by AID.
+
+        Switches the file context between the USIM ADF and the ISIM ADF.
+        Returns True if the AID is a known USIM or ISIM application.
+        """
+        if aid[: len(AID_USIM_PREFIX)] == AID_USIM_PREFIX:
+            self.selected_aid = aid
+            self.in_isim = False
+            self.current_df = USIMFileID.DF_USIM
+            self.current_ef = None
+            return True
+        if aid[: len(AID_ISIM_PREFIX)] == AID_ISIM_PREFIX:
+            self.selected_aid = aid
+            self.in_isim = True
+            self.current_df = ISIMFileID.ADF_ISIM
+            self.current_ef = None
+            return True
+        return False
+
     def _iccid_to_bcd(self, iccid: str) -> bytes:
         """Convert ICCID to BCD format."""
         iccid = iccid.replace(" ", "").replace("0x", "").strip()
@@ -449,6 +622,18 @@ class USIMFileSystem:
 
     def select_file(self, fid: int) -> bool:
         """Select a file by FID."""
+        # ISIM ADF context: only ISIM files are addressable
+        if self.in_isim:
+            if fid == ISIMFileID.ADF_ISIM or fid == USIMFileID.MF:
+                self.in_isim = fid != USIMFileID.MF
+                self.current_df = fid
+                self.current_ef = None
+                return True
+            if fid in self.isim_files:
+                self.current_ef = fid
+                return True
+            return False
+
         if fid in (
             USIMFileID.MF,
             USIMFileID.DF_USIM,
@@ -466,13 +651,17 @@ class USIMFileSystem:
         return False
 
     def get_file(self, fid: int) -> Optional[USIMFile]:
-        """Get a file by FID."""
+        """Get a file by FID (from the currently selected application)."""
+        if self.in_isim:
+            return self.isim_files.get(fid)
         return self.files.get(fid)
 
     def get_current_ef(self) -> Optional[USIMFile]:
         """Get currently selected EF."""
         if self.current_ef is None:
             return None
+        if self.in_isim:
+            return self.isim_files.get(self.current_ef)
         return self.files.get(self.current_ef)
 
 

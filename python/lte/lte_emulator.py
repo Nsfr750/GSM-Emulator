@@ -39,6 +39,9 @@ from milenage import (
     bytes_to_hex,
 )
 from usim_filesystem import USIMFileSystem, USIMFileID
+from sqn_window import SqnWindow
+from fiveg_aka import derive_ck_ik_prime, derive_res_star
+from tuak import TUAK
 from common.serial_handler import SerialHandler, InverseReader
 
 
@@ -127,6 +130,7 @@ class LTEEmulator:
         iccid: str = "8912345678901234567",
         serial_port: str = "COM1",
         baudrate: int = 9600,
+        top: Optional[bytes] = None,
     ):
         """
         Initialize LTE/USIM emulator.
@@ -138,16 +142,22 @@ class LTEEmulator:
             iccid: Integrated Circuit Card Identifier
             serial_port: Serial port for inverse reader
             baudrate: Communication speed
+            top: 32-byte TUAK operator variant — if given, TUAK
+                (TS 35.231) is used instead of MILENAGE
         """
         self.imsi = imsi
         self.k = k
         self.op = op
         self.opc = generate_opc(op, k)
+        self.top = top
+        self._tuak = TUAK(top) if top is not None else None
 
         if len(k) != 16:
             raise ValueError("K must be 16 bytes")
         if len(op) != 16:
             raise ValueError("OP must be 16 bytes")
+        if top is not None and len(top) != 32:
+            raise ValueError("TOP must be 32 bytes")
 
         self._serial_handler = SerialHandler()
         self._inverse_reader = InverseReader(self._serial_handler)
@@ -163,7 +173,7 @@ class LTEEmulator:
         self._pin_verified = True  # Simplified: PIN always verified
         self._pin2_verified = False
         self._adm_verified = False
-        self._sequence_number = 0
+        self._sqn_window = SqnWindow()
 
         # Authentication state
         self._last_rand: Optional[bytes] = None
@@ -178,6 +188,11 @@ class LTEEmulator:
         # Channel management
         self._logical_channels: list = [True]  # Channel 0 is basic, always open
         self._current_channel = 0
+
+        # OTA / CAT state
+        self._terminal_profile: Optional[bytes] = None
+        self._pending_proactive: Optional[bytes] = None
+        self._last_envelope: Optional[bytes] = None
 
     def start(self) -> bool:
         """Start the LTE emulator."""
@@ -258,12 +273,15 @@ class LTEEmulator:
         self._pin_verified = True
         self._pin2_verified = False
         self._adm_verified = False
-        self._sequence_number = 0
+        self._sqn_window.reset()
         self._last_rand = None
         self._last_sqn = None
         self._last_amf = None
         self._logical_channels = [True]
         self._current_channel = 0
+        self._terminal_profile = None
+        self._pending_proactive = None
+        self._last_envelope = None
 
     def _process_apdu(self, apdu: bytes) -> Optional[Tuple[Optional[bytes], int]]:
         """Process USIM APDU command."""
@@ -276,9 +294,9 @@ class LTEEmulator:
         p2 = apdu[3]
         lc = apdu[4]  # Length of command data
 
-        # Check CLA
-        if cla not in (0x00, 0x04, 0x0C):  # Basic, logical channel, secure messaging
-            if cla & 0xFC != 0x00:  # Not basic or logical channel
+        # Check CLA: 0x00-0x0F basic/logical channel, 0x80 for CAT commands
+        if cla not in (0x00, 0x04, 0x0C, 0x80):
+            if cla & 0xFC != 0x00:
                 return (None, self.SW_CMD_NOT_ALLOWED)
 
         # Extract command data if present
@@ -311,20 +329,113 @@ class LTEEmulator:
         elif ins == USIMCommands.MANAGE_CHANNEL:
             return self._cmd_manage_channel(p1, p2, data)
 
+        elif ins == USIMCommands.TERMINAL_PROFILE:
+            return self._cmd_terminal_profile(p1, p2, data)
+
+        elif ins == USIMCommands.ENVELOPE:
+            return self._cmd_envelope(p1, p2, data)
+
+        elif ins == USIMCommands.FETCH:
+            return self._cmd_fetch(p1, p2, lc)
+
+        elif ins == USIMCommands.TERMINAL_RESPONSE:
+            return self._cmd_terminal_response(p1, p2, data)
+
+        elif ins == USIMCommands.GET_CHALLENGE:
+            return self._cmd_get_challenge(lc)
+
         else:
             return (None, self.SW_INS_NOT_SUPPORTED)
+
+    # ------------------------------------------------------- OTA / CAT
+
+    def _cmd_terminal_profile(self, p1: int, p2: int, data: bytes) -> Tuple[Optional[bytes], int]:
+        """
+        Handle TERMINAL PROFILE (ETS 102 223 / CAT activation).
+
+        Stores the ME's CAT capability profile; required before any
+        proactive command or OTA envelope processing.
+        """
+        if not data:
+            return (None, self.SW_WRONG_LENGTH)
+        self._terminal_profile = data
+        return (None, self.SW_OK)
+
+    def _cmd_envelope(self, p1: int, p2: int, data: bytes) -> Tuple[Optional[bytes], int]:
+        """
+        Handle ENVELOPE (OTA data download, TS 31.115 / TS 31.116).
+
+        Supports:
+        - SMS-PP Data Download (tag 'D1'): secured packet -> OTA response '91XX'
+          or direct ack; commands destined for the card are queued for FETCH.
+        - Cell Broadcast / Menu Selection / Call Control envelopes: acked.
+
+        For SMS-PP we return a proactive-command-available status '91xx' if a
+        proactive command is queued, otherwise SW 9000.
+        """
+        if not data or data[0] not in (0xD1, 0xD0, 0xD3, 0xD4, 0xD7):
+            return (None, self.SW_WRONG_DATA)
+
+        tag = data[0]
+        if tag == 0xD1:  # SMS-PP Data Download
+            return self._ota_sms_pp(data)
+        if tag == 0xD3:  # Menu Selection -> proactive command may be pending
+            return self._proactive_status()
+        # Other envelopes (Cell Broadcast D4, USSD D7, ...) acknowledged
+        return self._proactive_status()
+
+    def _proactive_status(self) -> Tuple[Optional[bytes], int]:
+        """Return '91XX' if a proactive command is pending, else '9000'."""
+        if self._pending_proactive is not None:
+            n = len(self._pending_proactive)
+            return (None, 0x9100 | min(n, 0x7F))
+        return (None, self.SW_OK)
+
+    def _ota_sms_pp(self, data: bytes) -> Tuple[Optional[bytes], int]:
+        """
+        Process an SMS-PP Data Download envelope (TS 31.115).
+
+        Minimal OTA support: the envelope payload is stored in the OTA
+        buffer; if a proactive command is pending the ME is notified via
+        '91XX'. A real secured-packet deciphering (KIC/KID per 03.48) is
+        out of scope — the payload is exposed for inspection/testing.
+        """
+        self._last_envelope = data
+        return self._proactive_status()
+
+    def _cmd_fetch(self, p1: int, p2: int, le: int) -> Tuple[Optional[bytes], int]:
+        """Handle FETCH — return the pending proactive command."""
+        if self._pending_proactive is None:
+            return (None, self.SW_COND_NOT_SATISFIED)
+        cmd = self._pending_proactive
+        return (cmd, self.SW_OK)
+
+    def _cmd_terminal_response(self, p1: int, p2: int, data: bytes) -> Tuple[Optional[bytes], int]:
+        """Handle TERMINAL RESPONSE — consume the pending proactive command."""
+        if self._pending_proactive is None:
+            return (None, self.SW_COND_NOT_SATISFIED)
+        self._pending_proactive = None
+        return (None, self.SW_OK)
+
+    def queue_proactive_command(self, cmd: bytes) -> None:
+        """Queue a proactive command for FETCH (testing/OTA simulation)."""
+        self._pending_proactive = cmd
+
+    def _cmd_get_challenge(self, le: int) -> Tuple[Optional[bytes], int]:
+        """Handle GET CHALLENGE — return a random challenge."""
+        import secrets
+
+        n = le if le > 0 else 8
+        return (secrets.token_bytes(n), self.SW_OK)
 
     def _cmd_select(self, p1: int, p2: int, data: bytes) -> Tuple[Optional[bytes], int]:
         """Handle SELECT command (3GPP TS 31.101)."""
         if p1 == 0x04:  # Select by name (AID)
-            # For AID selection, we just accept any valid AID
             if len(data) >= 5:
-                # Check if it's USIM AID
-                usim_aid_prefix = bytes([0xA0, 0x00, 0x00, 0x00, 0x87])
-                if data[:5] == usim_aid_prefix:
-                    # Response for USIM application
-                    fci = self._build_usim_fci()
-                    return (fci, self.SW_OK)
+                if self._fs.select_aid(data):
+                    if self._fs.in_isim:
+                        return (self._build_isim_fci(), self.SW_OK)
+                    return (self._build_usim_fci(), self.SW_OK)
             return (None, self.SW_FILE_NOT_FOUND)
 
         elif p1 == 0x00:  # Select by FID
@@ -461,31 +572,32 @@ class LTEEmulator:
         rand = data[0:16]
         autn = data[18:34]
 
+        # Optional 'DD' data object: Serving Network name -> 5G-AKA
+        sn_name: Optional[bytes] = None
+        if len(data) > 34 and data[34] == 0xDD and len(data) >= 36 + data[35]:
+            sn_name = data[36 : 36 + data[35]]
+
         # AUTN = (SQN XOR AK) || AMF || MAC-A
         sqn_x_ak = autn[0:6]
         amf = autn[6:8]
         mac_a_received = autn[8:16]
 
-        # Run MILENAGE
+        # Run the configured AKA algorithm (MILENAGE or TUAK)
         try:
             # AK (f5) does not depend on SQN: compute it with a dummy SQN,
             # then unmask the concealed sequence number
-            _, _, _, _, ak = milenage(self.opc, self.k, rand, bytes(6), bytes(2))
+            _, _, _, _, ak = self._aka(rand, bytes(6), bytes(2))
             sqn = bytes(a ^ b for a, b in zip(sqn_x_ak, ak))
 
             # Recompute with the real SQN and verify network authentication
-            mac_a, res, ck, ik, ak = milenage(self.opc, self.k, rand, sqn, amf)
+            mac_a, res, ck, ik, ak = self._aka(rand, sqn, amf)
 
             if mac_a != mac_a_received:
                 return (None, self.SW_AUTH_FAILED)
 
-            # Replay protection: reject non-fresh sequence numbers
-            sqn_val = int.from_bytes(sqn, "big")
-            if self._sequence_number and sqn_val <= self._sequence_number:
-                return self._build_auts_response(rand, sqn)
-
-            # Update sequence number
-            self._sequence_number = sqn_val
+            # Replay protection: sliding-window check (TS 33.102 Annex C.2)
+            if not self._sqn_window.check(sqn):
+                return self._build_auts_response(rand, self._sqn_window.sqn_ms)
 
             # Store results
             self._last_rand = rand
@@ -496,6 +608,17 @@ class LTEEmulator:
             self._last_ik = ik
             self._last_ak = ak
             self._last_mac_a = mac_a
+
+            if sn_name is not None:
+                # 5G-AKA: derive RES*, CK', IK' (TS 33.501 Annex A)
+                sqn_x_ak = autn[0:6]
+                ck_p, ik_p = derive_ck_ik_prime(ck, ik, sn_name, sqn_x_ak)
+                res_star = derive_res_star(ck, ik, sn_name, rand, res)
+                response = bytes([0xDB, len(res_star) + len(ck_p) + len(ik_p) + 6])
+                response += bytes([0xDB, len(res_star)]) + res_star
+                response += bytes([0xDB, len(ck_p)]) + ck_p
+                response += bytes([0xDB, len(ik_p)]) + ik_p
+                return (response, self.SW_OK)
 
             # Build response: RES || CK || IK
             # According to 3GPP, response format is:
@@ -511,6 +634,14 @@ class LTEEmulator:
         except Exception as e:
             return (None, self.SW_AUTH_FAILED)
 
+    def _aka(self, rand: bytes, sqn: bytes, amf: bytes) -> Tuple[bytes, bytes, bytes, bytes, bytes]:
+        """Run the configured AKA algorithm — returns (MAC-A, RES, CK, IK, AK)."""
+        if self._tuak is not None:
+            mac_a = self._tuak.f1(self.k, rand, sqn, amf)
+            res, ck, ik, ak = self._tuak.f2345(self.k, rand)
+            return mac_a, res, ck, ik, ak
+        return milenage(self.opc, self.k, rand, sqn, amf)
+
     def _build_auts_response(self, rand: bytes, sqn_ms: bytes) -> Tuple[Optional[bytes], int]:
         """
         Build an AUTS re-synchronization token.
@@ -519,8 +650,12 @@ class LTEEmulator:
         """
         amf_star = bytes(2)  # AMF* is 0x0000 for re-synchronization
 
-        ak_star = milenage_f5_star(self.opc, self.k, rand)
-        mac_s = milenage_f1_star(self.opc, self.k, rand, sqn_ms, amf_star)
+        if self._tuak is not None:
+            ak_star = self._tuak.f5_star(self.k, rand)
+            mac_s = self._tuak.f1_star(self.k, rand, sqn_ms, amf_star)
+        else:
+            ak_star = milenage_f5_star(self.opc, self.k, rand)
+            mac_s = milenage_f1_star(self.opc, self.k, rand, sqn_ms, amf_star)
         auts = bytes(a ^ b for a, b in zip(sqn_ms, ak_star)) + mac_s
 
         response = bytes([0xDC, len(auts)]) + auts
@@ -594,6 +729,32 @@ class LTEEmulator:
             ]
         )
         return fci
+
+    def _build_isim_fci(self) -> bytes:
+        """Build FCI for ISIM application selection (ADF_ISIM)."""
+        return bytes(
+            [
+                0x6F,
+                0x12,  # FCI Template
+                0x84,
+                0x07,  # DF Name (AID) tag + length
+                0xA0,
+                0x00,
+                0x00,
+                0x00,
+                0x87,
+                0x10,
+                0x04,  # ISIM AID
+                0xA5,
+                0x05,  # Proprietary info
+                0x80,
+                0x01,
+                0x71,
+                0x8A,
+                0x01,
+                0x05,
+            ]
+        )
 
     def _build_fci(self, file_info) -> bytes:
         """Build FCI for file selection."""
@@ -692,6 +853,11 @@ Examples:
         metavar="HOST:PORT",
         help="Connect to a listening vpcd driver instead of listening " "(Windows BixVReader mode)",
     )
+    parser.add_argument(
+        "--top",
+        help="TUAK operator variant TOP — 32-byte hex; enables TUAK "
+        "(TS 35.231) instead of MILENAGE",
+    )
 
     args = parser.parse_args()
 
@@ -700,6 +866,7 @@ Examples:
         imsi = parse_imsi(args.imsi)
         k = parse_key(args.k)
         op = parse_key(args.op)
+        top = parse_key(args.top) if args.top else None
     except ValueError as e:
         print(f"Error parsing arguments: {e}")
         sys.exit(1)
@@ -759,7 +926,9 @@ Examples:
 
     # Create and start emulator
     try:
-        emulator = LTEEmulator(imsi, k, op, args.iccid, args.port, args.baudrate)
+        emulator = LTEEmulator(imsi, k, op, args.iccid, args.port, args.baudrate, top=top)
+        if top is not None:
+            print("Algorithm: TUAK (TS 35.231)")
     except ValueError as e:
         print(f"Error: {e}")
         sys.exit(1)

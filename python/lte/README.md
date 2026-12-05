@@ -20,13 +20,20 @@ This emulator implements a USIM card using the MILENAGE authentication algorithm
 ### Authentication
 
 - MILENAGE AKA (f1, f1*, f2, f3, f4, f5, f5*)
+- TUAK AKA (3GPP TS 35.231, Keccak-p[1600])
 - 3G/LTE security context
-- Re-synchronization support
+- 5G security context — 'DD' serving network name → RES*/CK'/IK'
+- EAP-AKA' key derivation helpers (RFC 5448)
+- SQN sliding-window freshness check (TS 33.102 Annex C)
+- Re-synchronization support (AUTS)
 - OPc generation from OP and K
+- SUCI concealment/de-concealment (ECIES profile A/B, TS 33.501)
 
 ### File System
 
 - Full USIM file system (3GPP TS 31.102)
+- ISIM application (3GPP TS 31.103): EF_IMPI, EF_IMPU, EF_DOMAIN,
+  EF_IST, EF_P-CSCF, EF_GBAP, EF_GBANL, EF_NAFKCA
 - EPS location information
 - NAS security context
 - PLMN selection
@@ -35,19 +42,22 @@ This emulator implements a USIM card using the MILENAGE authentication algorithm
 
 ### Commands
 
-- SELECT (by FID and AID)
+- SELECT (by FID and AID, incl. ISIM application selection)
 - READ/UPDATE BINARY
 - READ/UPDATE RECORD
 - VERIFY PIN
-- AUTHENTICATE (3G/LTE)
+- AUTHENTICATE (3G/LTE/5G)
 - STATUS
 - MANAGE CHANNEL
+- TERMINAL PROFILE, ENVELOPE, FETCH, TERMINAL RESPONSE (OTA/CAT)
+- GET CHALLENGE
 
 ## Requirements
 
 - Python 3.7+
 - pyserial library
 - pycryptodome library
+- cryptography library (SUCI ECIES profiles)
 
 ## Installation
 
