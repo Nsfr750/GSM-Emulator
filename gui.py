@@ -18,7 +18,7 @@ import sys
 from typing import Optional
 
 from PySide6.QtCore import QProcess
-from PySide6.QtGui import QTextCursor
+from PySide6.QtGui import QIcon, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -44,6 +44,15 @@ from version import __version__
 
 _PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
 _MAIN_PY = os.path.join(_PROJECT_DIR, "main.py")
+_ICON_PNG = os.path.join(_PROJECT_DIR, "assets", "SIM.png")
+
+# When compiled with Nuitka the GUI runs the CLI executable instead of
+# spawning "python main.py"; the binary sits next to the GUI in dist/.
+_IS_FROZEN = getattr(sys, "frozen", False) or "__compiled__" in dir()
+_CLI_EXE = os.path.join(
+    os.path.dirname(sys.executable) if _IS_FROZEN else _PROJECT_DIR,
+    "GSM-EMULATOR_CLI" + (".exe" if sys.platform == "win32" else ""),
+)
 
 DEFAULT_BAUDRATES = ["9600", "19200", "38400", "57600", "115200"]
 DEFAULT_ICCID = "8912345678901234567"
@@ -68,6 +77,9 @@ class EmulatorGUI(QMainWindow):
         super().__init__()
         self.lang = LanguageManager(DEFAULT_LANGUAGE)
         self._proc: Optional[QProcess] = None
+
+        if os.path.exists(_ICON_PNG):
+            self.setWindowIcon(QIcon(_ICON_PNG))
 
         self._build_ui()
         self._apply_menu()
@@ -265,9 +277,9 @@ class EmulatorGUI(QMainWindow):
             return False
 
     def _build_args(self) -> list:
-        """Assemble the main.py argument list for current settings."""
+        """Assemble the emulator argument list for current settings."""
         mode = self._mode()
-        args = ["-u", _MAIN_PY, mode, self.imsi_edit.text()]
+        args = [mode, self.imsi_edit.text()]
         if mode == "gsm":
             args.append(self.ki_edit.text())
         else:
@@ -303,8 +315,12 @@ class EmulatorGUI(QMainWindow):
         self._proc.finished.connect(self._on_finished)
 
         args = self._build_args()
-        self._log("> python " + " ".join(os.path.basename(a) for a in args[1:]))
-        self._proc.start(sys.executable, args)
+        if _IS_FROZEN:
+            program, run_args = _CLI_EXE, args
+        else:
+            program, run_args = sys.executable, ["-u", _MAIN_PY] + args
+        self._log(f"> {os.path.basename(program)} " + " ".join(run_args))
+        self._proc.start(program, run_args)
 
         if not self._proc.waitForStarted(3000):
             QMessageBox.warning(
