@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   MILENAGE vectors, USIM file system, APDU, serial handler)
 - Project documentation under `docs/`
 - `pyproject.toml` packaging, `requirements-dev.txt`, GitHub Actions CI
+- PySide6 GUI (`gui.py`) — emulator type/credential/serial selection,
+  test mode, subprocess output pane, INI config save/load, EN/IT
+  translations (`lang/`), `menu.py`, `about.py`, `help.py`, `sponsor.py`
 - Root `README.md`, `TODO.md`, `CHANGELOG.md`, `LICENSE` (GPLv3),
   `version.py`
 

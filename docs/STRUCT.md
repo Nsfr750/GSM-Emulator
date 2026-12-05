@@ -5,6 +5,12 @@
 ```text
 GSM Emulator/
 ├── main.py                     # Unified entry point (gsm|lte, --config)
+├── gui.py                      # PySide6 GUI (start/stop, config, log pane)
+├── menu.py                     # GUI menu bar
+├── about.py                    # About dialog
+├── help.py                     # Help dialog
+├── sponsor.py                  # Sponsor dialog
+├── requirements-gui.txt        # GUI dependencies (PySide6)
 ├── version.py                  # Project version (Semantic Versioning 2.0.0)
 ├── logger.py                   # Logging system (console + rotating file)
 ├── view_log.py                 # Log viewer utility
@@ -15,6 +21,10 @@ GSM Emulator/
 ├── TODO.md                     # Project roadmap
 ├── CHANGELOG.md                # Release history
 ├── LICENSE                     # GPLv3
+│
+├── lang/                       # GUI language system
+│   ├── language_manager.py     # Translation lookup / switching
+│   └── translations.py         # EN/IT strings
 │
 ├── python/
 │   ├── common/                 # Shared modules

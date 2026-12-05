@@ -1,0 +1,6 @@
+# GSM/LTE Smart Card Emulator - GUI Dependencies
+# © Copyright 2024-2026 Nsfr750 - All rights reserved.
+
+-r python/lte/requirements.txt
+
+PySide6>=6.5

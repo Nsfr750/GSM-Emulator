@@ -46,6 +46,8 @@ Project roadmap and known issues. Items are grouped by priority.
 ### Common
 
 - [x] Unified `main.py` entry point to select GSM or LTE emulation
+- [x] Graphical interface (`gui.py`, PySide6) with `lang/` translations
+  (EN/IT), `menu.py`, `about.py`, `help.py`, `sponsor.py`
 - [x] Logging system (`logger.py`) + `view_log.py` utility
 - [x] Configuration file support (`emulator.ini`, INI format)
 - [ ] Virtual smart card / PC/SC bridge mode (no serial hardware needed)

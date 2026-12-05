@@ -44,6 +44,7 @@ implementations are verified against published conformance test vectors
 
 ### Tooling
 
+- `gui.py` — PySide6 graphical interface (start/stop, config, log pane)
 - `main.py` — unified CLI entry point (`gsm`/`lte` subcommands, INI config)
 - `logger.py` — logging to console + rotating file (`logs/gsm_emulator.log`)
 - `view_log.py` — log viewer (`-n` lines, `-f` follow)
@@ -54,6 +55,7 @@ implementations are verified against published conformance test vectors
 - Python 3.7+
 - `pyserial >= 3.5`
 - `pycryptodome >= 3.15.0` (LTE emulator only)
+- `PySide6 >= 6.5` (GUI only — `pip install -r requirements-gui.txt`)
 
 For development: `pip install -r requirements-dev.txt`
 
@@ -76,6 +78,18 @@ pip install -r python/lte/requirements.txt
 ```
 
 ## Usage
+
+### Graphical interface
+
+```bash
+pip install -r requirements-gui.txt
+python gui.py
+```
+
+Select GSM or LTE, fill in the card credentials, pick the serial port
+(or enable Test mode) and press Start. The emulator output is shown in
+the log pane; configurations can be saved/loaded as `emulator.ini` files.
+The UI is available in English and Italian (Language menu).
 
 ### Unified entry point
 
@@ -126,6 +140,9 @@ APDU processing (including a full 3G AKA flow) and a mocked serial port.
 ```text
 GSM Emulator/
 ├── main.py                  # Unified entry point (gsm|lte, --config)
+├── gui.py                   # PySide6 GUI (start/stop, config, log pane)
+├── menu.py / about.py / help.py / sponsor.py   # GUI support modules
+├── lang/                    # GUI translations (language_manager, translations)
 ├── version.py               # Version (SemVer 2.0.0)
 ├── logger.py                # Logging system
 ├── view_log.py              # Log viewer
