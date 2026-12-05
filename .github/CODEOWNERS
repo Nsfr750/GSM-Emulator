@@ -1,0 +1,7 @@
+# CODEOWNERS - GSM / LTE Smart Card Emulator
+# © Copyright 2024-2026 Nsfr750 - All rights reserved.
+#
+# These owners are requested for review on every pull request.
+
+# Default owner for everything in the repository
+* @Nsfr750
